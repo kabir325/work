@@ -1,0 +1,36 @@
+# AI Load Balancer Client Requirements (Windows Laptops)
+
+# Core gRPC and networking
+grpcio>=1.50.0
+grpcio-tools>=1.50.0
+protobuf>=4.21.0
+
+# System monitoring and utilities
+psutil>=5.9.0
+requests>=2.28.0
+
+# Docker integration
+docker>=6.0.0
+
+# AI/ML libraries (lightweight versions for Windows)
+numpy>=1.21.0
+pillow>=9.0.0
+
+# Optional: Full AI stack (uncomment if you have powerful hardware)
+# torch>=1.13.0
+# torchvision>=0.14.0
+# tensorflow>=2.10.0
+# transformers>=4.21.0
+# diffusers>=0.10.0
+# ultralytics>=8.0.0
+
+# Development and debugging
+logging
+asyncio
+threading
+uuid
+json
+socket
+platform
+subprocess
+time
