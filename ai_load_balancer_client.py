@@ -286,6 +286,7 @@ class AILoadBalancerClient:
         self._running = False
         self._heartbeat_thread = None
         self._task_listener_thread = None
+        self.llm_process = None
         
     def get_system_specs(self):
         """Get current system specifications with AI capabilities"""
@@ -702,6 +703,90 @@ class AILoadBalancerClient:
             if not self.docker_manager.model_endpoints:
                 logger.info("  No models currently deployed on this client")
     
+    def check_llm_assignment(self):
+        """Check if this client has been assigned an LLM model"""
+        try:
+            logger.info("🔍 Checking for LLM model assignment...")
+            
+            # For now, we'll determine assignment based on client specs
+            specs = self.get_system_specs()
+            
+            # Simple assignment logic based on performance score
+            if specs.performance_score >= 80:
+                assigned_model = "dhenu2-llama3.1-8b"
+                model_script = "llama8B.py"
+                port = 7863
+            elif specs.performance_score >= 60:
+                assigned_model = "dhenu2-llama3.2-3b"
+                model_script = "llama3B.py"
+                port = 7862
+            else:
+                assigned_model = "dhenu2-llama3.2-1b"
+                model_script = "llama1B.py"
+                port = 7861
+            
+            logger.info(f"🎯 Assigned LLM model: {assigned_model}")
+            logger.info(f"📝 Model script: {model_script}")
+            logger.info(f"🌐 Port: {port}")
+            
+            # Start the LLM model server
+            self.start_llm_model(assigned_model, model_script, port)
+            
+        except Exception as e:
+            logger.error(f"❌ LLM assignment check failed: {e}")
+    
+    def start_llm_model(self, model_name: str, script_name: str, port: int):
+        """Start the assigned LLM model server"""
+        try:
+            logger.info(f"🚀 Starting {model_name} server on port {port}...")
+            
+            # Check if script exists
+            script_path = os.path.join("llm_models", script_name)
+            if not os.path.exists(script_path):
+                logger.warning(f"⚠️ LLM script not found: {script_path}")
+                logger.info("💡 Please ensure LLM model scripts are in the llm_models/ directory")
+                return
+            
+            # Set environment variables
+            env = os.environ.copy()
+            env['GRADIO_PORT'] = str(port)
+            env['MODEL_NAME'] = model_name
+            
+            # Start the model server in a separate thread
+            def run_model():
+                try:
+                    import subprocess
+                    logger.info(f"🔄 Launching {script_name}...")
+                    
+                    # Run the Python script
+                    process = subprocess.Popen([
+                        sys.executable, script_path
+                    ], env=env, cwd=os.getcwd())
+                    
+                    # Store process for cleanup
+                    self.llm_process = process
+                    
+                    logger.info(f"✅ {model_name} server started (PID: {process.pid})")
+                    logger.info(f"🌐 Access at: http://localhost:{port}")
+                    
+                    # Wait for process to complete
+                    process.wait()
+                    
+                except Exception as e:
+                    logger.error(f"❌ Failed to start {model_name}: {e}")
+            
+            # Start in background thread
+            model_thread = threading.Thread(target=run_model, daemon=True)
+            model_thread.start()
+            
+            # Give it time to start
+            time.sleep(5)
+            
+            logger.info(f"🎉 {model_name} is now available for inference!")
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to start LLM model: {e}")
+    
     def run(self):
         """Main client run loop"""
         logger.info(f"🚀 Starting AI Load Balancer Client {self.client_id}")
@@ -737,6 +822,9 @@ class AILoadBalancerClient:
         # Test AI capabilities
         self.test_ai_models()
         
+        # Check for LLM model assignment
+        self.check_llm_assignment()
+        
         try:
             logger.info("🎯 AI Client ready for model deployment and inference tasks")
             logger.info("Press Ctrl+C to shutdown...")
@@ -756,6 +844,16 @@ class AILoadBalancerClient:
         
         # Clean up containers
         self.docker_manager.cleanup_all_containers()
+        
+        # Clean up LLM process
+        if hasattr(self, 'llm_process') and self.llm_process:
+            try:
+                logger.info("🛑 Stopping LLM model server...")
+                self.llm_process.terminate()
+                self.llm_process.wait(timeout=10)
+                logger.info("✅ LLM model server stopped")
+            except Exception as e:
+                logger.warning(f"⚠️ Error stopping LLM process: {e}")
         
         if self._heartbeat_thread:
             self._heartbeat_thread.join(timeout=5)
